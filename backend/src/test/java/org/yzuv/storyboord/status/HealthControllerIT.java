@@ -23,13 +23,14 @@ class HealthControllerIT {
     @Test
     void healthEndpointIsPublicAndReturnsUp() throws Exception {
         mockMvc.perform(get("/api/health"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("UP"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.version").value("dev"));
     }
 
     @Test
     void otherEndpointsNeedLogin() throws Exception {
         mockMvc.perform(get("/api/anything-else"))
-            .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized());
     }
 }

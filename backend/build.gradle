@@ -59,3 +59,18 @@ jacocoTestReport {
     executionData fileTree(layout.buildDirectory).include('jacoco/*.exec')
     reports { xml.required = true; html.required = true }
 }
+
+// Quality gate: the build fails when line coverage (unit + integration) is below 70 %.
+jacocoTestCoverageVerification {
+    dependsOn 'test', 'integrationTest'
+    executionData fileTree(layout.buildDirectory).include('jacoco/*.exec')
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.70
+            }
+        }
+    }
+}

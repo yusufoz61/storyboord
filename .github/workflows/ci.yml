@@ -42,6 +42,8 @@ jobs:
           path: frontend/node_modules
           key: node-modules-${{ hashFiles('frontend/package-lock.json') }}
       - run: npm run lint
+      - name: Type check
+        run: npm run type-check
 
   frontend-unit:
     needs: install
@@ -55,7 +57,15 @@ jobs:
         with:
           path: frontend/node_modules
           key: node-modules-${{ hashFiles('frontend/package-lock.json') }}
-      - run: npm test
+      - name: Unit tests
+        run: npm test
+      - name: Coverage gate (min 70 %)
+        run: npm run test:coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
 
   backend-test:
     runs-on: ubuntu-latest
@@ -70,6 +80,8 @@ jobs:
         run: ./gradlew test
       - name: Integration tests + coverage report
         run: ./gradlew integrationTest jacocoTestReport
+      - name: Coverage gate (min 70 %)
+        run: ./gradlew jacocoTestCoverageVerification
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -113,6 +125,8 @@ jobs:
         with:
           context: backend
           push: true
+          build-args: |
+            APP_VERSION=${{ github.sha }}
           tags: |
             ${{ env.IMAGE_PREFIX }}-backend:${{ github.sha }}
             ${{ env.IMAGE_PREFIX }}-backend:latest
@@ -129,19 +143,30 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # ---------- 4. staging: automatic ----------
+  # ---------- 4. staging: deploy + smoke test ----------
   deploy-staging:
     needs: docker
     runs-on: ubuntu-latest
     environment: staging
     steps:
+      - uses: actions/checkout@v4
       - name: Deploy backend to staging
-        run: curl -fsS "${{ secrets.RENDER_BACKEND_HOOK }}&imgURL=${{ env.IMAGE_PREFIX }}-backend:${{ github.sha }}"
+        env:
+          HOOK: ${{ secrets.RENDER_BACKEND_HOOK }}
+        run: curl -fsS "${HOOK}&imgURL=${{ env.IMAGE_PREFIX }}-backend:${{ github.sha }}"
+      - name: Smoke test staging
+        run: bash .github/scripts/smoke-test.sh "${{ vars.BACKEND_URL }}" "${{ github.sha }}"
 
+  # ---------- 5. production: only after staging smoke test is green ----------
   deploy-production:
     needs: deploy-staging
     runs-on: ubuntu-latest
     environment: production
     steps:
+      - uses: actions/checkout@v4
       - name: Deploy backend to production
-        run: curl -fsS "${{ secrets.RENDER_BACKEND_HOOK }}&imgURL=${{ env.IMAGE_PREFIX }}-backend:${{ github.sha }}"
+        env:
+          HOOK: ${{ secrets.RENDER_BACKEND_HOOK }}
+        run: curl -fsS "${HOOK}&imgURL=${{ env.IMAGE_PREFIX }}-backend:${{ github.sha }}"
+      - name: Smoke test production
+        run: bash .github/scripts/smoke-test.sh "${{ vars.BACKEND_URL }}" "${{ github.sha }}"

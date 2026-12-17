@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Image tag (commit SHA) to go back to"
+        description: "Full commit SHA (40 characters) of the image to go back to"
         required: true
 
 jobs:
@@ -12,5 +12,19 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
+      - uses: actions/checkout@v4
       - name: Redeploy old backend image
-        run: curl -fsS "${{ secrets.RENDER_BACKEND_HOOK }}&imgURL=ghcr.io/${{ github.repository }}-backend:${{ github.event.inputs.tag }}"
+        # The input is passed as an environment variable, not pasted into the
+        # script. This prevents script injection (GitHub Actions hardening guide).
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+          HOOK: ${{ secrets.RENDER_BACKEND_HOOK }}
+        run: |
+          if [[ ! "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Tag must be a full commit SHA (40 hex characters)"; exit 1
+          fi
+          curl -fsS "${HOOK}&imgURL=ghcr.io/${GITHUB_REPOSITORY}-backend:${TAG}"
+      - name: Smoke test production
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+        run: bash .github/scripts/smoke-test.sh "${{ vars.BACKEND_URL }}" "$TAG"

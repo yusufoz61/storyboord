@@ -10,6 +10,9 @@ RUN ./gradlew --no-daemon bootJar -x test
 # ---- run stage ----
 FROM eclipse-temurin:25-jre
 WORKDIR /app
+# Commit SHA of this build, shown by /api/health (used by the smoke test)
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
 RUN useradd --system --no-create-home appuser
 COPY --from=build /app/build/libs/*.jar app.jar
 USER appuser
